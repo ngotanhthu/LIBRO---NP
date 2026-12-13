@@ -6,7 +6,7 @@ Clean, well-aligned, professional layout with harmonious colors.
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
     QMessageBox, QFrame, QScrollArea, QTextEdit, QLineEdit,
-    QWidget, QDateEdit, QCalendarWidget, QStackedWidget
+    QWidget, QDateEdit, QCalendarWidget, QStackedWidget, QComboBox
 )
 from PySide6.QtCore import Qt, Signal, QDate
 
@@ -559,6 +559,25 @@ class DetailDialog(QDialog):
         self.reserve_btn.clicked.connect(self._do_reserve)
         btn_row.addWidget(self.reserve_btn, stretch=1)
 
+        self.is_unlocked = False
+        self.unlock_btn = QPushButton("")
+        self.unlock_btn.setCursor(Qt.PointingHandCursor)
+        self.unlock_btn.setFixedHeight(44)
+        self.unlock_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #C25E00; color: #FFFFFF; font-weight: 800;
+                border-radius: 8px; padding: 0 20px; font-size: 13px; border: none;
+            }
+            QPushButton:hover { background-color: #9A3412; }
+        """)
+        self.unlock_btn.clicked.connect(self._do_unlock_and_pay)
+        if _is_rare_book(self.book):
+            fee = _get_rare_book_fee(self.book, 7)
+            self.unlock_btn.setText(f"🔓  Mở Khóa & Thanh Toán ({fee:,} đ)")
+        else:
+            self.unlock_btn.setVisible(False)
+        btn_row.addWidget(self.unlock_btn)
+
         self.pdf_btn = QPushButton("📖  Đọc Sách (PDF)")
         self.pdf_btn.setCursor(Qt.PointingHandCursor)
         self.pdf_btn.setFixedHeight(44)
@@ -847,6 +866,39 @@ class DetailDialog(QDialog):
         else:
             QMessageBox.warning(self, "Không thể đặt mượn", resp.get("message", "Lỗi đặt sách!"))
 
+    def _do_unlock_and_pay(self):
+        if self.is_unlocked:
+            self._open_pdf()
+            return
+        user = self.net.current_user or {"id": "DG001", "full_name": "Độc giả LIBRO"}
+        fee = _get_rare_book_fee(self.book, 7)
+        pay_dlg = RareBookPaymentDialog(self.book, 7, fee, self)
+        if pay_dlg.exec() != QDialog.Accepted:
+            return
+        self.is_unlocked = True
+        self.unlock_btn.setText("✅  Đã Mở Khóa — Đọc Ngay")
+        self.unlock_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #059669; color: #FFFFFF; font-weight: 800;
+                border-radius: 8px; padding: 0 20px; font-size: 13px; border: none;
+            }
+            QPushButton:hover { background-color: #047857; }
+        """)
+        receipt = BorrowReceiptDialog(
+            loan_id=f"UNLOCK-{self.book_id}",
+            book=self.book,
+            user=user,
+            borrow_date=QDate.currentDate().toString("dd/MM/yyyy"),
+            due_date="Vĩnh viễn (Đã mở khóa)",
+            days=7,
+            status="APPROVED",
+            payment_amount=fee,
+            payment_method=pay_dlg.selected_method,
+            is_rare=True,
+            parent=self,
+        )
+        receipt.exec()
+
     def _open_pdf(self):
         user_id = self.net.current_user.get("id") if self.net.current_user else None
         if user_id:
@@ -856,7 +908,7 @@ class DetailDialog(QDialog):
                 "book_id": self.book_id,
                 "action_type": "READ_PDF",
                 "score": 3.0
-            })
+            }, lambda _resp: None)
         dialog = PDFReaderDialog(self.book_id, self.book.get("title", "Sách"), self.book, self)
         dialog.exec()
 
@@ -867,7 +919,9 @@ class DetailDialog(QDialog):
 def _is_rare_book(book: dict) -> bool:
     if not book:
         return False
-    if book.get("is_rare"):
+    if int(book.get("is_rare") or 0) == 1 or book.get("is_rare") is True:
+        return True
+    if int(book.get("price") or 0) > 0:
         return True
     qty = int(book.get("quantity", 0) or 0)
     if 0 < qty <= 2:
@@ -877,6 +931,9 @@ def _is_rare_book(book: dict) -> bool:
 
 
 def _get_rare_book_fee(book: dict, days: int) -> int:
+    db_price = int(book.get("price") or 0)
+    if db_price > 0:
+        return db_price
     base_fee = int(book.get("rare_fee") or 50000)
     extra = max(0, days - 7) * 5000
     return base_fee + extra

@@ -9,6 +9,7 @@ Features modern left sidebar navigation with wider sidebar (260px):
 - 🏛️ Thư viện     (Library: Personal Bookshelf / Admin Desk)
 """
 
+import os
 import base64
 from typing import List, Dict, Any, Optional
 
@@ -48,7 +49,7 @@ FEATURED_EVENTS = [
             "📌 Các đầu sách liên quan bên dưới được lấy tự động từ CSDL MySQL/SQLite của bạn!"
         ),
         # 👇 DÁN LINK ẢNH .JPG SỰ KIỆN GIÁNG SINH AN LÀNH VÀO ĐÂY:
-        "image_url": "",  # <-- VD: "https://example.com/giang_sinh_an_lanh.jpg"
+        "image_url": os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "events", "giang_sinh.webp"),
         "bg_gradient": ("#7F1D1D", "#14532D"),
         "keywords": ["giáng sinh", "an lành", "tĩnh lặng", "chữa lành", "lối sống", "hạnh phúc", "tâm lý"],
     },
@@ -84,7 +85,7 @@ FEATURED_AUTHORS = [
             "📌 Các đầu sách liên quan của tác giả bên dưới được lấy tự động từ CSDL MySQL/SQLite!"
         ),
         # 👇 DÁN LINK ẢNH .JPG TÁC GIẢ HOÀNG NAM TIẾN (GIÁO TIẾN) VÀO ĐÂY:
-        "image_url": "",  # <-- VD: "https://example.com/hoang_nam_tien.jpg"
+        "image_url": os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "authors", "giao_tien.jpg"),
         "bg_gradient": ("#5C3A21", "#291A10"),
         "keywords": ["Hoàng Nam Tiến", "Giáo Tiến", "Thư cho em", "13 bài giảng", "AI", "quản trị"],
     },
@@ -102,6 +103,27 @@ FEATURED_AUTHORS = [
         "image_url": "",
         "bg_gradient": ("#5E3C23", "#2D1C10"),
         "keywords": ["Osho", "Thiền", "tĩnh lặng", "triết học", "tâm linh"],
+    },
+    {
+        "id": "author_thich_nhat_hanh",
+        "kind": "AUTHOR",
+        "tag": "BỘ SƯU TẬP TÁC GIẢ",
+        "title": "Thiền Sư Thích Nhất Hạnh",
+        "subtitle": "Chánh niệm, bình an trong từng hơi thở và nghệ thuật sống tỉnh thức.",
+        "description": (
+            "🕯️ Thiền sư Thích Nhất Hạnh (1926–2022) là bậc thầy Thiền học, nhà văn, nhà thơ và "
+            "nhà hoạt động vì hòa bình nổi tiếng thế giới, người sáng lập Làng Mai (Plum Village).\n\n"
+            "📚 Các tác phẩm tiêu biểu: 'Đường Xưa Mây Trắng', 'Phép Lạ Của Sự Tỉnh Thức', "
+            "'Giận', 'An Lạc Từng Bước Chân', 'Tĩnh Lặng', 'Muốn An Được An'.\n\n"
+            "🏷️ Chủ đề nổi bật: Chánh niệm, Thiền định, Chữa lành nội tâm, Sống tỉnh thức, Hòa bình & Tâm linh.\n\n"
+            "📌 Các đầu sách liên quan của tác giả và cùng chủ đề bên dưới được lọc tự động từ CSDL của LIBRO!"
+        ),
+        "image_url": os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "authors", "thich_nhat_hanh.webp"),
+        "bg_gradient": ("#7C2D12", "#431407"),
+        "keywords": [
+            "Thích Nhất Hạnh", "Thiền", "chánh niệm", "an lạc", "tâm linh",
+            "tĩnh lặng", "tỉnh thức", "chữa lành", "đường xưa mây trắng", "giận", "triết học"
+        ],
     },
 ]
 
@@ -863,6 +885,7 @@ class HomeWidget(QWidget):
             ("🔍", "Tìm kiếm", "page", 2),
             ("🎉", "Sự kiện", "page", 7),
             ("👤", "Tác giả", "page", 8),
+            ("💎", "Sách có giá trị", "page", 11),
             ("❤️", "Yêu thích", "shortcut", "fav"),
             ("⏰", "Sẽ đọc / Chờ mượn", "shortcut", "borrowing"),
             ("✅", "Đã đọc PDF", "shortcut", "read_pdf"),
@@ -1009,6 +1032,10 @@ class HomeWidget(QWidget):
         self.view_feature_detail = self._create_feature_detail_view()
         self.stack.addWidget(self.view_feature_detail)
 
+        # Page 11: SÁCH CÓ GIÁ TRỊ / SÁCH HIẾM
+        self.view_rare_books = self._create_rare_books_view()
+        self.stack.addWidget(self.view_rare_books)
+
         root_layout.addWidget(self.stack, stretch=1)
         self._on_nav_clicked(0)
 
@@ -1059,6 +1086,8 @@ class HomeWidget(QWidget):
             self._populate_events_view()
         elif index == 8:
             self._populate_authors_view()
+        elif index == 11:
+            self._populate_rare_books_view()
 
     def _on_nav_shortcut(self, shortcut: str):
         """Handles ReadEra-style quick shortcuts in the left sidebar."""
@@ -2238,7 +2267,42 @@ class HomeWidget(QWidget):
             if item.widget():
                 item.widget().deleteLater()
 
-        for cat in cols.get("categories", []):
+        def _cat_icon(name_low: str) -> str:
+            for kw, ico in [
+                ("ngoại ngữ", "🇬🇧"), ("tiếng anh", "🇬🇧"),
+                ("cntt", "💻"), ("công nghệ", "💻"),
+                ("văn học", "📜"), ("tản văn", "✍️"),
+                ("chính trị", "🏛️"), ("xã hội", "🏛️"),
+                ("thiếu nhi", "🧸"),
+                ("sức khỏe", "🥗"), ("dinh dưỡng", "🥗"),
+                ("tâm lý", "🧠"),
+                ("triết học", "🧘"), ("tâm linh", "🧘"),
+                ("kỹ năng", "🎯"),
+                ("lịch sử", "🌍"), ("địa lý", "🌍"),
+                ("tư duy", "💡"),
+                ("kinh doanh", "💼"), ("kinh tế", "💰"), ("tài chính", "💰"),
+            ]:
+                if kw in name_low:
+                    return ico
+            return "📖"
+
+        def _title_case_cat(text: str) -> str:
+            return " ".join(w if w.isupper() else w.capitalize() for w in text.split())
+
+        db_cats = []
+        seen_cats = set()
+        for b in getattr(self, "all_books", []):
+            c_name = (b.get("category") or "").strip()
+            if c_name and c_name.lower() not in seen_cats:
+                seen_cats.add(c_name.lower())
+                db_cats.append({
+                    "name": _title_case_cat(c_name),
+                    "icon": _cat_icon(c_name.lower()),
+                    "query": c_name,
+                })
+
+        categories_to_show = db_cats if db_cats else cols.get("categories", [])
+        for cat in categories_to_show:
             pill = QPushButton(f"{cat.get('icon', '')}  {cat['name']}")
             pill.setCursor(Qt.PointingHandCursor)
             pill.setStyleSheet("""
@@ -2304,7 +2368,42 @@ class HomeWidget(QWidget):
         # Search category filter
         self.search_cat_cb.clear()
         self.search_cat_cb.addItem("Tất cả thể loại")
-        for cat in cols.get("categories", []):
+        def _cat_icon(name_low: str) -> str:
+            for kw, ico in [
+                ("ngoại ngữ", "🇬🇧"), ("tiếng anh", "🇬🇧"),
+                ("cntt", "💻"), ("công nghệ", "💻"),
+                ("văn học", "📜"), ("tản văn", "✍️"),
+                ("chính trị", "🏛️"), ("xã hội", "🏛️"),
+                ("thiếu nhi", "🧸"),
+                ("sức khỏe", "🥗"), ("dinh dưỡng", "🥗"),
+                ("tâm lý", "🧠"),
+                ("triết học", "🧘"), ("tâm linh", "🧘"),
+                ("kỹ năng", "🎯"),
+                ("lịch sử", "🌍"), ("địa lý", "🌍"),
+                ("tư duy", "💡"),
+                ("kinh doanh", "💼"), ("kinh tế", "💰"), ("tài chính", "💰"),
+            ]:
+                if kw in name_low:
+                    return ico
+            return "📖"
+
+        def _title_case_cat(text: str) -> str:
+            return " ".join(w if w.isupper() else w.capitalize() for w in text.split())
+
+        db_cats = []
+        seen_cats = set()
+        for b in getattr(self, "all_books", []):
+            c_name = (b.get("category") or "").strip()
+            if c_name and c_name.lower() not in seen_cats:
+                seen_cats.add(c_name.lower())
+                db_cats.append({
+                    "name": _title_case_cat(c_name),
+                    "icon": _cat_icon(c_name.lower()),
+                    "query": c_name,
+                })
+
+        categories_to_show = db_cats if db_cats else cols.get("categories", [])
+        for cat in categories_to_show:
             self.search_cat_cb.addItem(cat["name"], cat.get("query"))
 
     def _open_quick_explore_modal(self):
@@ -2407,7 +2506,42 @@ class HomeWidget(QWidget):
             if item.widget():
                 item.widget().deleteLater()
 
-        for cat in cols.get("categories", []):
+        def _cat_icon(name_low: str) -> str:
+            for kw, ico in [
+                ("ngoại ngữ", "🇬🇧"), ("tiếng anh", "🇬🇧"),
+                ("cntt", "💻"), ("công nghệ", "💻"),
+                ("văn học", "📜"), ("tản văn", "✍️"),
+                ("chính trị", "🏛️"), ("xã hội", "🏛️"),
+                ("thiếu nhi", "🧸"),
+                ("sức khỏe", "🥗"), ("dinh dưỡng", "🥗"),
+                ("tâm lý", "🧠"),
+                ("triết học", "🧘"), ("tâm linh", "🧘"),
+                ("kỹ năng", "🎯"),
+                ("lịch sử", "🌍"), ("địa lý", "🌍"),
+                ("tư duy", "💡"),
+                ("kinh doanh", "💼"), ("kinh tế", "💰"), ("tài chính", "💰"),
+            ]:
+                if kw in name_low:
+                    return ico
+            return "📖"
+
+        def _title_case_cat(text: str) -> str:
+            return " ".join(w if w.isupper() else w.capitalize() for w in text.split())
+
+        db_cats = []
+        seen_cats = set()
+        for b in getattr(self, "all_books", []):
+            c_name = (b.get("category") or "").strip()
+            if c_name and c_name.lower() not in seen_cats:
+                seen_cats.add(c_name.lower())
+                db_cats.append({
+                    "name": _title_case_cat(c_name),
+                    "icon": _cat_icon(c_name.lower()),
+                    "query": c_name,
+                })
+
+        categories_to_show = db_cats if db_cats else cols.get("categories", [])
+        for cat in categories_to_show:
             pill = QPushButton(f"{cat.get('icon', '')} {cat['name']}")
             pill.setCursor(Qt.PointingHandCursor)
             pill.setStyleSheet("""
@@ -2447,17 +2581,21 @@ class HomeWidget(QWidget):
         ]
 
         shelves_shown = 0
-        for shelf_title, key in SHELF_CONFIGS:
-            books_list = cols.get(key, [])
-            if books_list:
-                shelf = BookShelfRow(shelf_title, books_list, self.net)
-                shelf.book_clicked.connect(self._open_book_detail)
-                self.curated_shelves_layout.addWidget(shelf)
-                shelves_shown += 1
+        self.setUpdatesEnabled(False)
+        try:
+            for shelf_title, key in SHELF_CONFIGS:
+                books_list = cols.get(key, [])[:8]
+                if books_list:
+                    shelf = BookShelfRow(shelf_title, books_list, self.net)
+                    shelf.book_clicked.connect(self._open_book_detail)
+                    self.curated_shelves_layout.addWidget(shelf)
+                    shelves_shown += 1
 
-        # If server doesn't return some keys yet, build from all_books as fallback
-        if shelves_shown < 6 and self.all_books:
-            self._build_fallback_shelves()
+            # If server doesn't return some keys yet, build from all_books as fallback
+            if shelves_shown < 6 and self.all_books:
+                self._build_fallback_shelves()
+        finally:
+            self.setUpdatesEnabled(True)
 
     def _build_fallback_shelves(self):
         """Build category-based shelves from all_books when server doesn't send them."""
@@ -2829,3 +2967,53 @@ class HomeWidget(QWidget):
             parent=self,
         )
         dlg.exec()
+
+    # ──────────────── PAGE 11: SÁCH CÓ GIÁ TRỊ / SÁCH HIẾM ───────────────
+    def _create_rare_books_view(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("QScrollArea { border: none; background: #F8FAFC; }")
+        container = QWidget()
+        container.setStyleSheet("background: #F8FAFC;")
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(28, 24, 28, 28)
+        layout.setSpacing(16)
+
+        hdr = QLabel("💎 Sách Có Giá Trị & Sách Hiếm")
+        hdr.setStyleSheet("font-size: 24px; font-weight: 800; color: #9A3412;")
+        layout.addWidget(hdr)
+
+        sub = QLabel(
+            "Tuyển tập các đầu sách hiếm, phiên bản đặc biệt có giá trị cao. "
+            "Nhấn vào từng cuốn để xem chi tiết, mở khóa sách và thanh toán."
+        )
+        sub.setWordWrap(True)
+        sub.setStyleSheet("font-size: 13px; color: #64748B;")
+        layout.addWidget(sub)
+
+        self.rare_books_grid = QGridLayout()
+        self.rare_books_grid.setSpacing(14)
+        layout.addLayout(self.rare_books_grid)
+        layout.addStretch()
+
+        scroll.setWidget(container)
+        return scroll
+
+    def _populate_rare_books_view(self):
+        while self.rare_books_grid.count():
+            item = self.rare_books_grid.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        rare_list = [b for b in getattr(self, "all_books", []) if _is_rare_book(b)]
+        if not rare_list:
+            empty = QLabel("Hiện chưa có đầu sách hiếm nào trong cơ sở dữ liệu.")
+            empty.setStyleSheet("font-size: 14px; color: #64748B; padding: 20px;")
+            self.rare_books_grid.addWidget(empty, 0, 0)
+            return
+
+        COLS = 5
+        for idx, b in enumerate(rare_list):
+            card = BookCard(b, self.net)
+            card.clicked.connect(self._open_book_detail)
+            self.rare_books_grid.addWidget(card, idx // COLS, idx % COLS)
